@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  background:#0b1320;
+  color:white;
+}
+
+#menu{padding:20px;text-align:center;}
+
+button{
+  padding:6px;
+  margin:4px;
+  background:#1c2541;
+  color:white;
+  border:1px solid #3a506b;
+}
+
+#topbar{
+  background:#1c2541;
+  padding:8px;
+  font-size:14px;
+}
+
+#map{
+  position:relative;
+  width:100%;
+  height:500px;
+  background:#1b3a4b;
+  overflow:hidden;
+}
+
+.province{
+  position:absolute;
+  width:60px;
+  height:40px;
+  font-size:9px;
+  text-align:center;
+  border:1px solid black;
+  padding-top:3px;
+}
+
+#side{
+  background:#1c2541;
+  padding:10px;
+}
+</style>
+</head>
+<body>
+
+<div id="menu">
+<h2>Select Nation</h2>
+<div id="nationButtons"></div>
+</div>
+
+<div id="game" style="display:none;">
+<div id="topbar">
+<span id="nationName"></span> |
+Ideology: <span id="ideo"></span> |
+PP: <span id="pp"></span> |
+Research: <span id="res"></span>
+</div>
+
+<div id="map"></div>
+
+<div id="side">
+<h3>Focus Tree</h3>
+<div id="focus"></div>
+
+<h3>Research</h3>
+<div id="research"></div>
+
+<h3>Province</h3>
+<div id="provinceInfo"></div>
+</div>
+</div>
+
+<script>
+// ================= NATIONS =================
+const nations={
+Germany:{color:"#555",pp:50,research:0,ideology:"Fascist",infBonus:1,tankBonus:1},
+UK:{color:"#8844aa",pp:50,research:0,ideology:"Democratic",infBonus:1,tankBonus:1},
+USSR:{color:"#aa2222",pp:50,research:0,ideology:"Communist",infBonus:1,tankBonus:1},
+France:{color:"#3366cc",pp:50,research:0,ideology:"Democratic",infBonus:1,tankBonus:1},
+Italy:{color:"#2e8b57",pp:50,research:0,ideology:"Fascist",infBonus:1,tankBonus:1},
+Poland:{color:"#cc4444",pp:50,research:0,ideology:"Democratic",infBonus:1,tankBonus:1}
+};
+
+let player=null;
+let provinces=[];
+let selected=null;
+
+// ================= EUROPE MAP PROVINCES =================
+const europeMap=[
+{name:"London",x:80,y:120,owner:"UK"},
+{name:"Paris",x:160,y:180,owner:"France"},
+{name:"Berlin",x:260,y:160,owner:"Germany"},
+{name:"Rome",x:260,y:260,owner:"Italy"},
+{name:"Warsaw",x:320,y:150,owner:"Poland"},
+{name:"Moscow",x:420,y:140,owner:"USSR"},
+{name:"Madrid",x:100,y:250,owner:"France"},
+{name:"Vienna",x:280,y:190,owner:"Germany"},
+{name:"Prague",x:290,y:170,owner:"Germany"},
+{name:"Budapest",x:310,y:200,owner:"Germany"}
+];
+
+// ================= NATION SELECT =================
+const nationDiv=document.getElementById("nationButtons");
+for(let n in nations){
+  const btn=document.createElement("button");
+  btn.innerText=n;
+  btn.onclick=()=>startGame(n);
+  nationDiv.appendChild(btn);
+}
+
+function startGame(n){
+  player=n;
+  document.getElementById("menu").style.display="none";
+  document.getElementById("game").style.display="block";
+  createMap();
+  createFocus();
+  createResearch();
+  updateUI();
+}
+
+// ================= MAP =================
+function createMap(){
+  const map=document.getElementById("map");
+  map.innerHTML="";
+  provinces=[];
+
+  europeMap.forEach(data=>{
+    const p={
+      ...data,
+      divisions:[]
+    };
+    provinces.push(p);
+
+    const div=document.createElement("div");
+    div.className="province";
+    div.style.left=p.x+"px";
+    div.style.top=p.y+"px";
+    div.onclick=()=>selectProvince(p);
+    p.el=div;
+    map.appendChild(div);
+  });
+  updateUI();
+}
+
+// ================= PROVINCE =================
+function selectProvince(p){
+  selected=p;
+  showProvince();
+}
+
+function showProvince(){
+  if(!selected)return;
+  document.getElementById("provinceInfo").innerHTML=
+  selected.name+"<br>"+
+  "Owner: "+selected.owner+"<br>"+
+  "Infantry: "+selected.divisions.filter(d=>d.type==="inf").length+"<br>"+
+  "Tanks: "+selected.divisions.filter(d=>d.type==="tank").length+
+  "<br><button onclick='recruitInf()'>Recruit Infantry</button>"+
+  "<button onclick='recruitTank()'>Recruit Tank</button>"+
+  "<button onclick='attack()'>Attack</button>";
+}
+
+function recruitInf(){
+  if(selected.owner!==player)return;
+  selected.divisions.push({type:"inf",strength:100});
+  updateUI();showProvince();
+}
+
+function recruitTank(){
+  if(selected.owner!==player)return;
+  selected.divisions.push({type:"tank",strength:150});
+  updateUI();showProvince();
+}
+
+function attack(){
+  if(selected.owner!==player)return;
+  const target=provinces.find(p=>p.owner!==player);
+  if(!target)return;
+
+  let power=0;
+  selected.divisions.forEach(d=>{
+    if(d.type==="inf") power+=1*nations[player].infBonus;
+    if(d.type==="tank") power+=2*nations[player].tankBonus;
+  });
+
+  if(power>Math.random()*5){
+    target.owner=player;
+    target.divisions=[];
+  }else{
+    selected.divisions.pop();
+  }
+  updateUI();
+}
+
+// ================= FOCUS TREE WITH IDEOLOGY =================
+function createFocus(){
+  const f=document.getElementById("focus");
+  f.innerHTML="";
+  const ideology=nations[player].ideology;
+
+  if(ideology==="Fascist"){
+    addFocus("Militarism","+Tank Bonus",()=>nations[player].tankBonus+=0.5);
+    addFocus("Propaganda","+PP Gain",()=>nations[player].pp+=30);
+  }
+
+  if(ideology==="Democratic"){
+    addFocus("Welfare State","+Infantry Bonus",()=>nations[player].infBonus+=0.5);
+    addFocus("Research Grants","+Research",()=>nations[player].research+=40);
+  }
+
+  if(ideology==="Communist"){
+    addFocus("Mass Mobilization","+Infantry Bonus",()=>nations[player].infBonus+=0.7);
+    addFocus("Five Year Plan","+PP",()=>nations[player].pp+=50);
+  }
+
+  addFocus("Political Shift","Change Ideology",()=>{
+    const ideos=["Fascist","Democratic","Communist"];
+    nations[player].ideology=ideos[Math.floor(Math.random()*3)];
+    createFocus();
+    updateUI();
+  });
+}
+
+function addFocus(name,desc,effect){
+  const btn=document.createElement("button");
+  btn.innerText=name+" ("+desc+")";
+  btn.onclick=()=>{
+    if(nations[player].pp>=30){
+      nations[player].pp-=30;
+      effect();
+      updateUI();
+    }
+  };
+  document.getElementById("focus").appendChild(btn);
+}
+
+// ================= RESEARCH =================
+function createResearch(){
+  const r=document.getElementById("research");
+  r.innerHTML="";
+  addResearch("Infantry Weapons",()=>nations[player].infBonus+=0.3);
+  addResearch("Advanced Tanks",()=>nations[player].tankBonus+=0.5);
+}
+
+function addResearch(name,effect){
+  const btn=document.createElement("button");
+  btn.innerText=name;
+  btn.onclick=()=>{
+    if(nations[player].research>=40){
+      nations[player].research-=40;
+      effect();
+      updateUI();
+    }
+  };
+  document.getElementById("research").appendChild(btn);
+}
+
+// ================= AI =================
+function aiTurn(){
+  provinces.forEach(p=>{
+    if(p.owner!==player && Math.random()<0.1){
+      const target=provinces.find(t=>t.owner===player);
+      if(target) target.owner=p.owner;
+    }
+  });
+}
+
+// ================= LOOP =================
+setInterval(()=>{
+  if(!player)return;
+  nations[player].pp+=5;
+  nations[player].research+=5;
+  aiTurn();
+  updateUI();
+},3000);
+
+// ================= UI =================
+function updateUI(){
+  document.getElementById("nationName").innerText=player;
+  document.getElementById("ideo").innerText=nations[player].ideology;
+  document.getElementById("pp").innerText=nations[player].pp;
+  document.getElementById("res").innerText=nations[player].research;
+
+  provinces.forEach(p=>{
+    p.el.style.background=nations[p.owner].color;
+    p.el.innerHTML=p.name+"<br>"+(p.divisions.length>0?"⚔":"");
+  });
+}
+</script>
+</body>
+</html>
